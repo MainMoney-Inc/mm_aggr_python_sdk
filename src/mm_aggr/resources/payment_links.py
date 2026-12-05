@@ -20,11 +20,7 @@ class PaymentLinks(Resource):
         idempotency_key: str | None = None,
         merchant_account: str | None = None,
     ) -> JsonValue:
-        return self._transport.post(
-            "payment-links/",
-            payload,
-            {**self._idempotency_headers(idempotency_key), **self._account_headers(merchant_account)},
-        )
+        return self._transport.post("payment-links/", payload, self._headers(idempotency_key, merchant_account))
 
     def get_or_create(
         self,
@@ -77,9 +73,3 @@ class PaymentLinks(Resource):
 
     def cancel(self, id: str, merchant_account: str | None = None) -> JsonValue:  # noqa: A002
         return self._transport.post(f"payment-links/{id}/cancel/", {}, self._account_headers(merchant_account))
-
-    @staticmethod
-    def _account_headers(merchant_account: str | None) -> dict[str, str]:
-        if merchant_account is None or merchant_account == "":
-            return {}
-        return {"X-Merchant-Account": merchant_account}
