@@ -56,7 +56,13 @@ reference (an existing link is returned unchanged), and cache its `url`.
 
 ```python
 donate = client.payment_links.get_or_create(
-    {"merchant_reference": "DONATE", "amount_mode": "free", "min_amount": "1.00", "currency": "USD", "single_use": False}
+    {
+        "merchant_reference": "DONATE",
+        "amount_mode": "free",
+        "min_amount": "1.00",
+        "currency": "USD",
+        "single_use": False,
+    }
 )
 existing = client.payment_links.find_by_merchant_reference("DONATE")  # dict or None
 
