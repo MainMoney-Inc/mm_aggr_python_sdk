@@ -303,7 +303,7 @@ def test_payment_links_create_posts_payload_with_idempotency_and_account() -> No
     client, mock = _client_with_mock([_token_response(), HttpResponse(201, json.dumps(_LINK))])
 
     link = client.payment_links.create(
-        {"reference": "INV-1", "amount": "25.00", "currency": "USD", "single_use": True},
+        {"merchant_reference": "INV-1", "amount": "25.00", "currency": "USD", "single_use": True},
         idempotency_key="idem-1",
         merchant_account="acct_123",
     )
@@ -312,7 +312,7 @@ def test_payment_links_create_posts_payload_with_idempotency_and_account() -> No
     request = mock.history[1]
     assert request["method"] == "POST"
     assert request["uri"] == "https://example.test/api/v1/payment-links/"
-    assert request["options"]["json"]["reference"] == "INV-1"
+    assert request["options"]["json"]["merchant_reference"] == "INV-1"
     assert request["options"]["headers"]["Idempotency-Key"] == "idem-1"
     assert request["options"]["headers"]["X-Merchant-Account"] == "acct_123"
     assert request["options"]["headers"]["Authorization"] == "Bearer tok_1"
@@ -321,7 +321,7 @@ def test_payment_links_create_posts_payload_with_idempotency_and_account() -> No
 def test_payment_links_create_omits_optional_headers() -> None:
     client, mock = _client_with_mock([_token_response(), HttpResponse(201, json.dumps(_LINK))])
 
-    client.payment_links.create({"reference": "INV-1", "amount": "25.00", "currency": "USD"})
+    client.payment_links.create({"merchant_reference": "INV-1", "amount": "25.00", "currency": "USD"})
 
     headers = mock.history[1]["options"]["headers"]
     assert "Idempotency-Key" not in headers
@@ -353,6 +353,36 @@ def test_payment_links_list_get_cancel_paths() -> None:
     assert "X-Merchant-Account" not in mock.history[2]["options"]["headers"]
     assert mock.history[3]["method"] == "POST"
     assert mock.history[3]["uri"] == f"https://example.test/api/v1/payment-links/{_LINK['id']}/cancel/"
+
+
+def test_payment_links_get_or_create_find_and_session() -> None:
+    page = {"count": 1, "results": [_LINK]}
+    session = {"url": "https://pay.example.test/l/abc?s=signed", "expires_at": "2026-12-06T00:00:00Z"}
+    client, mock = _client_with_mock(
+        [
+            _token_response(),
+            HttpResponse(200, json.dumps(_LINK)),
+            HttpResponse(200, json.dumps(page)),
+            HttpResponse(200, json.dumps({"count": 0, "results": []})),
+            HttpResponse(201, json.dumps(session)),
+        ]
+    )
+
+    found = client.payment_links.get_or_create(
+        {"merchant_reference": "DONATE", "amount_mode": "free", "currency": "USD", "single_use": False}
+    )
+    by_reference = client.payment_links.find_by_merchant_reference("INV-1")
+    missing = client.payment_links.find_by_merchant_reference("NOPE")
+    opened = client.payment_links.create_session(
+        _LINK["id"], {"title": "Order 42", "merchant_reference": "ORD-42", "amount": "30.00"}
+    )
+
+    assert found["id"] == _LINK["id"] and by_reference["id"] == _LINK["id"] and missing is None
+    assert mock.history[1]["uri"] == "https://example.test/api/v1/payment-links/get-or-create/"
+    assert mock.history[2]["options"]["query"] == {"merchant_reference": "INV-1"}
+    assert mock.history[4]["uri"] == f"https://example.test/api/v1/payment-links/{_LINK['id']}/sessions/"
+    assert mock.history[4]["options"]["json"]["merchant_reference"] == "ORD-42"
+    assert "?s=" in opened["url"]
 
 
 def test_payment_links_conflict_raises_api_exception() -> None:

@@ -127,7 +127,7 @@ The API key needs the `PAYMENT_LINK` scope.
 ```python
 link = client.payment_links.create(
     {
-        "reference": "INV-2026-001",  # your unique reference, max 100 chars
+        "merchant_reference": "INV-2026-001",  # your reference, mandatory, max 100 chars
         "amount": "25.00",
         "currency": "USD",
         "title": "Invoice 2026-001",
@@ -150,8 +150,10 @@ link = client.payment_links.get(link["id"])
 link = client.payment_links.cancel(link["id"])  # only active links; a paid link cannot be cancelled
 ```
 
-- Only `reference`, `amount` and `currency` are required. The amount is a decimal string and is fixed by you; the
-  customer cannot change it.
+- Only `merchant_reference`, `amount` and `currency` are required (no `amount` for a free-amount link). The amount
+  is a decimal string. A `merchant_reference` already used by one of your payment links or deposits answers `409`.
+- A link has two references: `reference` (`PL...`) is MainMoney's internal one and the link's identity in webhooks;
+  `merchant_reference` is yours.
 - `status` is `ACTIVE`, `PAID`, `EXPIRED` or `CANCELLED`; `paid_at` is set once paid.
 - Errors raise `ApiException`: `400` for invalid input, `409` when the request conflicts with the link's state (for
   example cancelling a link that is already paid). Read `exc.status_code` and `exc.message`.
@@ -159,7 +161,29 @@ link = client.payment_links.cancel(link["id"])  # only active links; a paid link
   method. It is sent as `X-Merchant-Account`; the link is created for and attributed to that seller (`account_id`),
   and the API answers `403` when the seller is unknown, not yours or not active.
 - **Knowing it was paid:** poll `client.payment_links.get(id)` until `status` is `PAID`, and verify any webhook with
-  `client.webhooks.verify(...)` before trusting it. Reconcile on your own `reference`.
+  `client.webhooks.verify(...)` before trusting it. Reconcile on `payment_link.merchant_reference` in the deposit webhook.
+
+### Reusable links: do not create a link per request
+
+```python
+# Created the first time, returned unchanged afterwards (cache the url on your side too).
+donate = client.payment_links.get_or_create(
+    {
+        "merchant_reference": "DONATE",
+        "amount_mode": "free",  # the payer enters the amount; also "options" with amount_options (each with a code)
+        "min_amount": "1.00",
+        "currency": "USD",
+        "single_use": False,
+    }
+)
+existing = client.payment_links.find_by_merchant_reference("DONATE")  # or None
+
+# One payment with its own title, description, reference or amount (this payer only, valid 24 hours).
+session = client.payment_links.create_session(
+    donate["id"], {"title": "Order 42", "merchant_reference": "ORD-42", "amount": "30.00"}
+)
+print(session["url"])
+```
 
 ## License
 
