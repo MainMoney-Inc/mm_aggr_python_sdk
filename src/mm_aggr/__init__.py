@@ -9,7 +9,7 @@ from mm_aggr.exceptions import (
     WebhookSignatureException,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "CHECKOUT_ROUTES",
